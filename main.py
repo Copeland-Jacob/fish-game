@@ -1,7 +1,13 @@
 import pygame
+import time
+import random
 from player import Player
-from cast import CastLine
+from cast import Cast
 from bobber import Bobber
+from game_state import GameState
+from fish import Fish
+from fish_data import FISH_TYPES
+from catchpopup import CatchPopup
 
 pygame.init()
 width = 1280
@@ -9,6 +15,9 @@ height = 720
 screen = pygame.display.set_mode((width,height), vsync=1)
 clock = pygame.time.Clock()
 running = True
+
+state = GameState()
+catch_popup = CatchPopup()
 
 player = Player()
 all_sprites = pygame.sprite.Group()
@@ -26,20 +35,79 @@ grass_tile_size = 32
 
 current_cast = None
 current_bobber = None
+bite_timer = 0
+last_time = 0
+
+def missFish():
+    global current_cast, current_bobber, fishing, last_time, bite_timer
+    state.has_bite = False
+    state.fishing = False
+    state.can_cast = True
+    state.hookset_possible = False
+    state.hookset_reaction_start = 0
+    state.hookset_in_time = False
+    current_cast = None
+    state.can_cast = True
+    current_bobber.kill()
+    print("MISS")
+
+def catchFish():
+    global current_cast, current_bobber, fishing, last_time, bite_timer, FISH_TYPES
+    state.has_bite = False
+    state.fishing = False
+    state.can_cast = True
+    state.hookset_possible = False
+    state.hookset_reaction_start = 0
+    state.hookset_in_time = True
+    current_cast = None
+    state.can_cast = True
+    current_bobber.kill()
+    species = random.choice(list(FISH_TYPES.keys()))
+    fish = Fish(species)
+    catch_popup.show(fish)    
+
+
+def castLine(event):
+    global current_cast, current_bobber, fishing, last_time, bite_timer
+
+    state.can_cast = False
+
+    if water_rect.collidepoint(event.pos):
+        current_cast = Cast(
+        (player.rect.centerx + 70, player.rect.centery - 70),
+        event.pos,
+        state
+        )    
+        x,y = event.pos
+        if current_bobber:
+            current_bobber.kill()
+        current_bobber = Bobber((x, y + 10), state)
+        all_sprites.add(current_bobber)
+        state.fishing = True
+        last_time = time.time()
+        bite_timer = random.uniform(1,5)
+
+
+def getBite():
+    global current_bobber
+    state.has_bite = True
 
 while running:
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
         
-        if event.type == pygame.MOUSEBUTTONUP:
-            if water_rect.collidepoint(event.pos):
-                current_cast = CastLine((player.rect.centerx + 70, player.rect.centery - 70), event.pos)
-                x,y = event.pos
-                if current_bobber:
-                    current_bobber.kill()
-                current_bobber = Bobber((x, y + 10))
-                all_sprites.add(current_bobber)
+        if event.type == pygame.MOUSEBUTTONUP and state.can_cast:
+            castLine(event)
+
+        if event.type == pygame.MOUSEBUTTONUP and state.hookset_possible:
+            elapsed = pygame.time.get_ticks() - state.hookset_reaction_start
+
+            if elapsed <= 1000:
+                catchFish()
+                
+            else:
+                missFish()
 
     for x in range(0, width, water_tile_size):
         for y in range(0, height, water_tile_size):
@@ -55,6 +123,17 @@ while running:
     
     
     #Logic
+
+    if state.fishing:
+        current_time = time.time()
+        if current_time - last_time >= bite_timer:
+            getBite()
+            last_time = current_time
+            bite_timer = random.uniform(1,5)
+
+    catch_popup.update()
+    
+
     all_sprites.update()
 
 
@@ -62,11 +141,19 @@ while running:
 
     all_sprites.draw(screen)
 
+
+    catch_popup.draw(screen)
+
     if current_cast:
         current_cast.draw(screen)
 
     pygame.display.flip()
 
     clock.tick(60)
+
+
+
+
+
 
 pygame.quit()
