@@ -8,15 +8,21 @@ from game_state import GameState
 from fish import Fish
 from fish_data import FISH_TYPES
 from catchpopup import CatchPopup
+from money import Money
 
 pygame.init()
+pygame.font.init()
 width = 1280
 height = 720
 screen = pygame.display.set_mode((width,height), vsync=1)
+pygame.display.set_caption("Fish Game")
 clock = pygame.time.Clock()
 running = True
 
+font = pygame.font.SysFont(None, 40)
+
 state = GameState()
+money = Money(state)
 catch_popup = CatchPopup()
 
 player = Player()
@@ -38,8 +44,13 @@ current_bobber = None
 bite_timer = 0
 last_time = 0
 
+miss_text = font.render("Missed", True, (255,255,255))
+miss_text_rect = miss_text.get_rect()
+miss_text_rect.center = (width / 2, height / 2 - 30)
+miss_text_timer = 0
+
 def missFish():
-    global current_cast, current_bobber, fishing, last_time, bite_timer
+    global current_cast, current_bobber, fishing, last_time, bite_timer, miss_text_timer
     state.has_bite = False
     state.fishing = False
     state.can_cast = True
@@ -49,7 +60,7 @@ def missFish():
     current_cast = None
     state.can_cast = True
     current_bobber.kill()
-    print("MISS")
+    miss_text_timer = 90
 
 def catchFish():
     global current_cast, current_bobber, fishing, last_time, bite_timer, FISH_TYPES
@@ -64,13 +75,14 @@ def catchFish():
     current_bobber.kill()
     species = random.choice(list(FISH_TYPES.keys()))
     fish = Fish(species)
+    state.money += fish.value
     catch_popup.show(fish)    
-
 
 def castLine(event):
     global current_cast, current_bobber, fishing, last_time, bite_timer
 
     state.can_cast = False
+
 
     if water_rect.collidepoint(event.pos):
         current_cast = Cast(
@@ -97,7 +109,7 @@ while running:
         if event.type == pygame.QUIT:
             running = False
         
-        if event.type == pygame.MOUSEBUTTONUP and state.can_cast:
+        if event.type == pygame.MOUSEBUTTONUP and state.can_cast and not catch_popup.active:
             castLine(event)
 
         if event.type == pygame.MOUSEBUTTONUP and state.hookset_possible:
@@ -124,6 +136,20 @@ while running:
     
     #Logic
 
+    if miss_text_timer > 0:
+        miss_text_timer -= 1
+        if miss_text_timer > 70:
+            miss_text_rect.centery -= 3
+        elif miss_text_timer > 50:
+            miss_text_rect.centery -= 2
+        else:
+            miss_text_rect.centery -= 1
+        screen.blit(miss_text, miss_text_rect)
+
+    if miss_text_timer <= 0:
+        miss_text_rect.center = (width / 2, height / 3)
+
+
     if state.fishing:
         current_time = time.time()
         if current_time - last_time >= bite_timer:
@@ -132,6 +158,8 @@ while running:
             bite_timer = random.uniform(1,5)
 
     catch_popup.update()
+    money.update()
+
     
 
     all_sprites.update()
@@ -143,6 +171,7 @@ while running:
 
 
     catch_popup.draw(screen)
+    money.draw(screen)
 
     if current_cast:
         current_cast.draw(screen)
